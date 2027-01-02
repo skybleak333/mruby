@@ -527,6 +527,31 @@ assert("an adopted wrapper of an ended raw task is dropped by the sweep") do
   assert_equal :DORMANT, raw.status     # never closed: not this gem's task
 end
 
+assert("a new thread does not look at every living one") do
+  q = Task::Queue.new
+  asked = 0
+  living = (1..3).map { Thread.new { q.pop } }
+  living.each do |t|
+    t.define_singleton_method(:__program) { asked += 1; @program }
+  end
+  Thread.new { }.join
+  assert_equal 0, asked
+  q.close
+  living.each { |t| t.join }
+end
+
+assert("an adopted wrapper stays until its task ends") do
+  q = Task::Queue.new
+  raw = Task.new { Thread.current; q.pop }
+  Task.pass
+  2.times { Thread.new { }.join }
+  assert_true Thread.__by_task.key?(raw)
+  q.close
+  Task.run
+  Thread.new { }.join
+  assert_false Thread.__by_task.key?(raw)
+end
+
 assert("a timed join on an adopted task's thread returns when the task ends") do
   run_in_task do
     holder = []

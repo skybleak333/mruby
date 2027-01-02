@@ -17,6 +17,7 @@ class Thread
 
   @by_task = {}
   @finished = []
+  @adopted = []
   @main = nil
   @main_on_task = false
   @child_main = nil             # in a child a thread forked, that thread
@@ -224,6 +225,7 @@ class Thread
       th = allocate
       th.__init(task)
       @by_task[task] = th
+      @adopted.push(th)
       th
     end
 
@@ -298,13 +300,10 @@ class Thread
       end
       # adopted wrappers (a raw Task that asked for Thread.current) have no
       # ensure of their own to drop them once the task ended
-      threads = @by_task.values
-      i = 0
-      n = threads.size
-      while i < n
-        th = threads[i]
-        th.__done? unless th.__program || th.equal?(@main)
-        i += 1
+      adopted = @adopted
+      @adopted = []
+      while (th = adopted.shift)
+        @adopted.push(th) if th.equal?(@main) || !th.__done?
       end
     end
 
