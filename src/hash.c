@@ -1457,6 +1457,25 @@ h_clear(mrb_state *mrb, struct RHash *h)
   h_init(h);
 }
 
+/* Make room for `capa` entries in a Hash that has no table yet. */
+static void
+h_reserve(mrb_state *mrb, struct RHash *h, mrb_int capa)
+{
+  if (capa < 0 || EA_MAX_CAPA < capa) {
+    mrb_raise(mrb, E_ARGUMENT_ERROR, "hash too big");
+  }
+  if (capa == 0) return;
+
+  uint32_t size = U32(capa);
+  hash_entry *ea = ea_resize(mrb, NULL, 0, size);
+  if (size <= AR_MAX_SIZE) {
+    ar_init(h, 0, ea, size, 0);
+  }
+  else {
+    ht_init(mrb, h, 0, ea, size, NULL, ib_bit_for(size), NULL);
+  }
+}
+
 static mrb_bool
 h_get(mrb_state *mrb, struct RHash *h, mrb_value key, mrb_value *valp)
 {
@@ -1705,25 +1724,9 @@ mrb_hash_new(mrb_state *mrb)
 MRB_API mrb_value
 mrb_hash_new_capa(mrb_state *mrb, mrb_int capa)
 {
-  if (capa < 0 || EA_MAX_CAPA < capa) {
-    mrb_raise(mrb, E_ARGUMENT_ERROR, "hash too big");
-    return mrb_nil_value();  /* not reached */
-  }
-  else if (capa == 0) {
-    return mrb_hash_new(mrb);
-  }
-  else {
-    uint32_t size = U32(capa);
-    struct RHash *h = h_alloc(mrb);
-    hash_entry *ea = ea_resize(mrb, NULL, 0, size);
-    if (size <= AR_MAX_SIZE) {
-      ar_init(h, 0, ea, size, 0);
-    }
-    else {
-      ht_init(mrb, h, 0, ea, size, NULL, ib_bit_for(size), NULL);
-    }
-    return mrb_obj_value(h);
-  }
+  struct RHash *h = h_alloc(mrb);
+  h_reserve(mrb, h, capa);
+  return mrb_obj_value(h);
 }
 
 static mrb_value mrb_hash_default(mrb_state *mrb, mrb_value hash);
@@ -1909,9 +1912,9 @@ hash_set_default_proc(mrb_state *mrb, mrb_value hash, mrb_value proc)
 /* 15.2.13.4.16 */
 /*
  *  call-seq:
- *     Hash.new                          -> new_hash
- *     Hash.new(obj)                     -> new_hash
- *     Hash.new {|hash, key| block }     -> new_hash
+ *     Hash.new(capacity: 0)                      -> new_hash
+ *     Hash.new(obj, capacity: 0)                 -> new_hash
+ *     Hash.new(capacity: 0) {|hash, key| block } -> new_hash
  *
  *  Returns a new, empty hash. If this hash is subsequently accessed by
  *  a key that doesn't correspond to a hash entry, the value returned
@@ -1921,7 +1924,8 @@ hash_set_default_proc(mrb_state *mrb, mrb_value hash, mrb_value proc)
  *  all default values. If a block is specified, it will be
  *  called with the hash object and the key, and should return the
  *  default value. It is the block's responsibility to store the value
- *  in the hash if required.
+ *  in the hash if required. `capacity` is how many entries to make room
+ *  for at once.
  *
  *      h = Hash.new("Go Fish")
  *      h["a"] = 100
@@ -1947,14 +1951,22 @@ mrb_hash_init(mrb_state *mrb, mrb_value hash)
 {
   mrb_value block, ifnone;
   mrb_bool ifnone_p;
+  mrb_sym kw = MRB_SYM(capacity);
+  mrb_value capacity;
+  const mrb_kwargs kwargs = { 1, 0, &kw, &capacity, NULL };
 
   ifnone = mrb_nil_value();
-  mrb_get_args(mrb, "&|o?", &block, &ifnone, &ifnone_p);
+  mrb_get_args(mrb, "&|o?:", &block, &ifnone, &ifnone_p, &kwargs);
+  mrb_int capa = mrb_undef_p(capacity) ? 0 : mrb_as_int(mrb, capacity);
   hash_modify(mrb, hash);
+  if (!mrb_nil_p(block) && ifnone_p) {
+    mrb_argnum_error(mrb, 1, 0, 0);
+  }
+  if (capa > 0 && h_size(mrb_hash_ptr(hash)) == 0) {
+    h_clear(mrb, mrb_hash_ptr(hash));
+    h_reserve(mrb, mrb_hash_ptr(hash), capa);
+  }
   if (!mrb_nil_p(block)) {
-    if (ifnone_p) {
-      mrb_argnum_error(mrb, 1, 0, 0);
-    }
     hash_set_default_proc(mrb, hash, block);
     return hash;
   }
@@ -2927,7 +2939,7 @@ static const mrb_mt_entry hash_rom_entries[] = {
   MRB_MT_ENTRY(mrb_hash_has_key,          MRB_SYM_Q(has_key),       MRB_ARGS_REQ(1)),                                    /* 15.2.13.4.13 */
   MRB_MT_ENTRY(mrb_hash_has_value,        MRB_SYM_Q(has_value),     MRB_ARGS_REQ(1)),                                    /* 15.2.13.4.14 */
   MRB_MT_ENTRY(mrb_hash_has_key,          MRB_SYM_Q(include),       MRB_ARGS_REQ(1)),                                    /* 15.2.13.4.15 */
-  MRB_MT_ENTRY(mrb_hash_init,             MRB_SYM(initialize),      MRB_ARGS_OPT(1)|MRB_ARGS_BLOCK() | MRB_MT_PRIVATE),  /* 15.2.13.4.16 */
+  MRB_MT_ENTRY(mrb_hash_init,             MRB_SYM(initialize),      MRB_ARGS_OPT(1)|MRB_ARGS_KEY(1,0)|MRB_ARGS_BLOCK() | MRB_MT_PRIVATE),  /* 15.2.13.4.16 */
   MRB_MT_ENTRY(mrb_hash_init_copy,        MRB_SYM(initialize_copy), MRB_ARGS_REQ(1) | MRB_MT_PRIVATE),                   /* 15.2.13.4.17 */
   MRB_MT_ENTRY(mrb_hash_has_key,          MRB_SYM_Q(key),           MRB_ARGS_REQ(1)),                                    /* 15.2.13.4.18 */
   MRB_MT_ENTRY(mrb_hash_keys,             MRB_SYM(keys),            MRB_ARGS_NONE()),                                    /* 15.2.13.4.19 */

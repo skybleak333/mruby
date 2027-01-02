@@ -597,6 +597,29 @@ assert('Hash#initialize', '15.2.13.4.16') do
   assert_raise(ArgumentError){Hash.new(1){}}
 end
 
+assert('Hash.new with capacity') do
+  [1, 16, 17, 100].each do |capa|
+    h = Hash.new(capacity: capa)
+    assert_nil h[:a]
+    assert_equal({}, h)
+    120.times { |i| h[i] = -i }
+    assert_equal [120, -119], [h.size, h[119]]
+  end
+  assert_equal 1, Hash.new(1, capacity: 20)[:a]
+  assert_equal :a, Hash.new(capacity: 20) { |_, k| k }[:a]
+  assert_equal({}, Hash.new(capacity: -1))
+  # a Hash in braces is still the default value
+  assert_equal({capacity: 1}, Hash.new({capacity: 1})[:a])
+
+  assert_raise(ArgumentError) { Hash.new(size: 1) }
+  assert_raise(TypeError) { Hash.new(capacity: "1") }
+  assert_raise(ArgumentError) { Hash.new(1, capacity: 1) { } }
+
+  h = {a: 1}
+  h.__send__(:initialize, capacity: 50)
+  assert_equal({a: 1}, h)
+end
+
 [%w[keys 19], %w[values 28]].each do |meth, no|
   assert("Hash##{meth}", "15.2.13.4.#{no}") do
     [ar_entries, ht_entries].each do |entries|
