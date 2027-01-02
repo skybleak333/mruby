@@ -113,7 +113,15 @@ mrb_errno_define(mrb_state *mrb, mrb_value self)
 
   for (size_t i = 0; i < E2C_LEN; i++) {
     if (errno_name_matched_p(e2c[i], &ref)) {
-      return mrb_obj_value(mrb_errno_define_exxx(mrb, name, e2c[i].eno));
+      /* Two names of one number, as EAGAIN and EWOULDBLOCK are on most
+         systems, are one class: the one mrb_sce_init() takes for it */
+      size_t first = 0;
+      while (e2c[first].eno != e2c[i].eno) first++;
+      struct RClass *e = mrb_errno_define_exxx(mrb, ENTRY_SYM(e2c[first]), e2c[i].eno);
+      if (first != i) {
+        mrb_define_const_id(mrb, mrb_module_get_id(mrb, MRB_SYM(Errno)), name, mrb_obj_value(e));
+      }
+      return mrb_obj_value(e);
     }
   }
 

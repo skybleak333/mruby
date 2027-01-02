@@ -82,6 +82,18 @@ assert('a subclass of Errno::EPERM') do
   assert_equal(Errno::EPERM.new("a").message, e.message)
 end
 
+assert('Errno names of one number are one class') do
+  skip "two numbers here" unless Errno::EWOULDBLOCK::Errno == Errno::EAGAIN::Errno
+  assert_same Errno::EAGAIN, Errno::EWOULDBLOCK
+  assert_equal :rescued do
+    begin
+      raise Errno::EAGAIN
+    rescue Errno::EWOULDBLOCK
+      :rescued
+    end
+  end
+end
+
 assert('a subclass of SystemCallError has no errno') do
   e = Class.new(SystemCallError).new("a")
   assert_nil(e.errno)
