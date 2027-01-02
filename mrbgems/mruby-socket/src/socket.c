@@ -9,6 +9,8 @@
   #include <winsock2.h>
   #include <ws2tcpip.h>
   #include <windows.h>
+  #define SHUT_RD SD_RECEIVE
+  #define SHUT_WR SD_SEND
   #define SHUT_RDWR SD_BOTH
   typedef int fsize_t;
 #else
@@ -949,6 +951,55 @@ mrb_basicsocket_shutdown(mrb_state *mrb, mrb_value self)
   return mrb_fixnum_value(0);
 }
 
+/*
+ * call-seq:
+ *   basicsocket.close_write -> nil
+ *
+ * Ends the writing side: the peer reads an end of file, and its answer can
+ * still be read here. A socket already closed for reading is closed.
+ *
+ *   sock.write "request"
+ *   sock.close_write
+ *   sock.read           #=> "answer"
+ */
+static mrb_value
+mrb_basicsocket_close_write(mrb_state *mrb, mrb_value self)
+{
+  int s = socket_fd(mrb, self);
+  struct mrb_io *io_p = (struct mrb_io*)DATA_PTR(self);
+
+  if (!io_p->readable) {
+    return mrb_io_close(mrb, self);
+  }
+  /* It fails where no peer is left to be told, which leaves nothing to do */
+  shutdown(s, SHUT_WR);
+  io_p->writable = 0;
+  return mrb_nil_value();
+}
+
+/*
+ * call-seq:
+ *   basicsocket.close_read -> nil
+ *
+ * Ends the reading side. A socket already closed for writing is closed.
+ *
+ *   sock.close_read
+ *   sock.read           # raises IOError
+ */
+static mrb_value
+mrb_basicsocket_close_read(mrb_state *mrb, mrb_value self)
+{
+  int s = socket_fd(mrb, self);
+  struct mrb_io *io_p = (struct mrb_io*)DATA_PTR(self);
+
+  shutdown(s, SHUT_RD);
+  if (!io_p->writable) {
+    return mrb_io_close(mrb, self);
+  }
+  io_p->readable = 0;
+  return mrb_nil_value();
+}
+
 /* Helper to set socket flag on IO object */
 static mrb_value
 mrb_basicsocket_set_is_socket(mrb_state *mrb, mrb_value self)
@@ -1444,6 +1495,8 @@ static const mrb_mt_entry addrinfo_rom_entries[] = {
 static const mrb_mt_entry basicsocket_rom_entries[] = {
   MRB_MT_ENTRY(mrb_basicsocket_recvfrom,      MRB_SYM(_recvfrom), MRB_ARGS_REQ(1)|MRB_ARGS_OPT(1)),
   MRB_MT_ENTRY(mrb_basicsocket_setnonblock,   MRB_SYM(_setnonblock), MRB_ARGS_REQ(1)),
+  MRB_MT_ENTRY(mrb_basicsocket_close_read,    MRB_SYM(close_read), MRB_ARGS_NONE()),
+  MRB_MT_ENTRY(mrb_basicsocket_close_write,   MRB_SYM(close_write), MRB_ARGS_NONE()),
   MRB_MT_ENTRY(mrb_basicsocket_getpeereid,    MRB_SYM(getpeereid), MRB_ARGS_NONE()),
   MRB_MT_ENTRY(mrb_basicsocket_getpeername,   MRB_SYM(getpeername), MRB_ARGS_NONE()),
   MRB_MT_ENTRY(mrb_basicsocket_getsockname,   MRB_SYM(getsockname), MRB_ARGS_NONE()),

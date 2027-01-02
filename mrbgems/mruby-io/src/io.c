@@ -2014,8 +2014,8 @@ io_lshift(mrb_state *mrb, mrb_value io)
  *   f.close         #=> nil
  *   f.close         #=> nil
  */
-static mrb_value
-io_close(mrb_state *mrb, mrb_value io)
+mrb_value
+mrb_io_close(mrb_state *mrb, mrb_value io)
 {
   struct mrb_io *fptr = io_get_fptr(mrb, io);
 
@@ -3472,7 +3472,7 @@ static const mrb_mt_entry io_rom_entries[] = {
   MRB_MT_ENTRY(io_sysseek,           MRB_SYM(sysseek), MRB_ARGS_ARG(1,1)),
   MRB_MT_ENTRY(io_syswrite,          MRB_SYM(syswrite), MRB_ARGS_REQ(1)),
   MRB_MT_ENTRY(io_seek,              MRB_SYM(seek), MRB_ARGS_ARG(1,1)),
-  MRB_MT_ENTRY(io_close,             MRB_SYM(close),         MRB_ARGS_NONE()),  /* 15.2.20.5.1 */
+  MRB_MT_ENTRY(mrb_io_close,         MRB_SYM(close),         MRB_ARGS_NONE()),  /* 15.2.20.5.1 */
   MRB_MT_ENTRY(io_close_write,       MRB_SYM(close_write),   MRB_ARGS_NONE()),
   MRB_MT_ENTRY(io_set_close_on_exec, MRB_SYM_E(close_on_exec), MRB_ARGS_REQ(1)),
   MRB_MT_ENTRY(io_close_on_exec_p,   MRB_SYM_Q(close_on_exec), MRB_ARGS_NONE()),
