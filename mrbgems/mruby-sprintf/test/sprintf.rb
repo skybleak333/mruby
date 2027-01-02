@@ -631,6 +631,17 @@ assert("sprintf with a name that the hash lacks") do
   end
 end
 
+assert("sprintf with a name that the hash has a default for") do
+  counts = Hash.new(0)
+  counts[:ok] = 3
+  counts[:none] = nil
+  assert_equal "3 ok, 0 failed", sprintf("%{ok} ok, %{failed} failed", counts)
+  assert_equal "000||", sprintf("%<failed>03d|%{none}|", counts)
+  h = Hash.new { |_, k| "<#{k}>" unless k == :nothing }
+  assert_equal "<a> <b>", sprintf("%{a} %<b>s", h)
+  assert_raise(KeyError) { sprintf("%{nothing}", h) }
+end
+
 assert('sprintf keeps its arguments while it calls back') do
   skip "requires mruby-objectspace" unless Object.const_defined?(:ObjectSpace)
   # the array that many arguments are passed in is replaced from #to_s

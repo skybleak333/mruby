@@ -534,12 +534,14 @@ retry:
           }
           CHECKNAMEARG(start, p - start + 1);
           get_hash(mrb, &hash, argc, argv);
-          id = mrb_intern_check(mrb, start + 1, p - start - 1);
-          if (id) {
-            nextvalue = mrb_hash_fetch(mrb, hash, mrb_symbol_value(id), mrb_undef_value());
-          }
-          if (!id || mrb_undef_p(nextvalue)) {
-            raise_key_error(mrb, hash, start, p - start + 1);
+          id = mrb_intern(mrb, start + 1, p - start - 1);
+          nextvalue = mrb_hash_fetch(mrb, hash, mrb_symbol_value(id), mrb_undef_value());
+          if (mrb_undef_p(nextvalue)) {
+            /* what the hash answers for a name it lacks; nil is no answer */
+            nextvalue = mrb_hash_get(mrb, hash, mrb_symbol_value(id));
+            if (mrb_nil_p(nextvalue)) {
+              raise_key_error(mrb, hash, start, p - start + 1);
+            }
           }
           if (term == '}') goto format_s;
           p++;
