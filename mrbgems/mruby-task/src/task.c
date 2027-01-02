@@ -306,22 +306,45 @@ void
 mrb_task_q_insert(mrb_state *mrb, mrb_task *t)
 {
   mrb_task **q = q_get_queue(mrb, t);
-  mrb_task *curr = *q;
-  mrb_task *prev = NULL;
+  mrb_task *head = *q;
+  mrb_task *curr;
 
-  /* Find insertion point - insert before first task with lower priority */
-  while (curr != NULL && curr->priority <= t->priority) {
-    prev = curr;
+  if (head == NULL) {
+    t->next = NULL;
+    t->prev = t;
+    *q = t;
+    return;
+  }
+
+  /* Find insertion point - insert before first task with lower priority. Most
+     tasks share one priority and a few are above or below it, so look from
+     both ends at once. */
+  mrb_task *last = head->prev;
+  curr = head;
+  while (curr->priority <= t->priority && last->priority > t->priority) {
     curr = curr->next;
+    last = last->prev;
+  }
+  if (last->priority <= t->priority) {
+    curr = last->next;
   }
 
   /* Insert task */
   t->next = curr;
-  if (prev == NULL) {
-    *q = t;  /* Insert at head */
+  if (curr == NULL) {
+    t->prev = head->prev;  /* Insert at tail */
+    head->prev->next = t;
+    head->prev = t;
   }
   else {
-    prev->next = t;  /* Insert after prev */
+    t->prev = curr->prev;
+    curr->prev = t;
+    if (curr == head) {
+      *q = t;  /* Insert at head */
+    }
+    else {
+      t->prev->next = t;
+    }
   }
 }
 
@@ -330,24 +353,23 @@ void
 mrb_task_q_delete(mrb_state *mrb, mrb_task *t)
 {
   mrb_task **q = q_get_queue(mrb, t);
-  mrb_task *curr = *q;
-  mrb_task *prev = NULL;
 
-  /* Find and remove task */
-  while (curr != NULL) {
-    if (curr == t) {
-      if (prev == NULL) {
-        *q = curr->next;  /* Remove from head */
-      }
-      else {
-        prev->next = curr->next;  /* Remove from middle/end */
-      }
-      t->next = NULL;
-      return;
-    }
-    prev = curr;
-    curr = curr->next;
+  /* Not in a queue, as the main task */
+  if (t->prev == NULL) return;
+
+  if (t->next) {
+    t->next->prev = t->prev;
   }
+  else {
+    (*q)->prev = t->prev;  /* Remove from tail */
+  }
+  if (*q == t) {
+    *q = t->next;  /* Remove from head */
+  }
+  else {
+    t->prev->next = t->next;
+  }
+  t->next = t->prev = NULL;
 }
 
 /* Cleanup terminated task and move to dormant queue if needed */

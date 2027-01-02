@@ -264,6 +264,24 @@ assert("Task.new accepts different priorities") do
   assert_equal 128, med.priority
 end
 
+assert("a queue keeps its order when tasks leave it at any place") do
+  tasks = [128, 50, 128, 200, 50, 128].map { |pr| Task.new(priority: pr) { } }
+  order = ->(state) { Task.stat[state][:tasks].map { |t| tasks.index(t) }.select { |i| i } }
+
+  assert_equal [1, 4, 0, 2, 5, 3], order.(:ready)
+  [3, 1, 2].each { |i| tasks[i].suspend }       # the last, the first, a middle one
+  assert_equal [4, 0, 5], order.(:ready)
+  assert_equal [1, 2, 3], order.(:suspended)
+  [2, 3, 1].each { |i| tasks[i].resume }
+  assert_equal [4, 1, 0, 5, 2, 3], order.(:ready)
+  assert_equal [], order.(:suspended)
+  tasks[0].priority = 220
+  tasks[3].priority = 10
+  assert_equal [3, 4, 1, 5, 2, 0], order.(:ready)
+  tasks.each { |t| t.close }
+  assert_equal [], order.(:ready)
+end
+
 # Name handling
 
 assert("Task with string name") do

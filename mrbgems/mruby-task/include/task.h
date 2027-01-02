@@ -57,6 +57,7 @@ struct mrb_task_queue;
  */
 typedef struct mrb_task {
   struct mrb_task *next;           /* Linked list pointer */
+  struct mrb_task *prev;           /* The one before; the last one for the first */
   uint8_t priority;                /* Priority (0-255, 0=highest) */
   uint8_t status;                  /* Current status (TASKSTATUS enum) */
   uint8_t reason;                  /* Wait reason (TASKREASON enum) */
